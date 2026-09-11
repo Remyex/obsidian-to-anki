@@ -353,19 +353,39 @@ export class RegexNote {
     }
 
     getFields(): Record<string, string> {
-        let fields: Record<string, string> = {}
+        let fields: Record<string, string> = {};
         for (let field of this.field_names) {
-            fields[field] = ""
+            fields[field] = "";
         }
 
-        const sliced = this.match.slice(1);
-        for (let idx = 0; idx < sliced.length; idx++) {
-            const field = this.field_names[idx];
-            if (field) {
-                fields[field] = sliced[idx] || "";
+        const groups = this.match.groups;
+        const targetFootnotesField = (this.formatter.footnotes_field || "").trim();
+
+        if (groups && Object.keys(groups).some(g => this.field_names.includes(g))) {
+            for (let field of this.field_names) {
+                if (field === targetFootnotesField) continue;
+
+                if (groups[field] !== undefined) {
+                    fields[field] = groups[field] || "";
+                }
+            }
+        } else {
+            const metadataGroups = new Set(['blockID', 'block_id', 'tags', 'deck']);
+            const sliced = this.match.slice(1);
+            let fieldIdx = 0;
+
+            for (let idx = 0; idx < sliced.length; idx++) {
+                while (fieldIdx < this.field_names.length && this.field_names[fieldIdx] === targetFootnotesField) {
+                    fieldIdx++;
+                }
+                const field = this.field_names[fieldIdx++];
+                if (field && !metadataGroups.has(field)) {
+                    fields[field] = sliced[idx] || "";
+                }
             }
         }
-        return formatFields(fields, this.note_type, this.curly_cloze, this.highlights_to_cloze, this.formatter)
+
+        return formatFields(fields, this.note_type, this.curly_cloze, this.highlights_to_cloze, this.formatter);
     }
 
     parse(deck: string, url: string = "", frozen_fields_dict: FROZEN_FIELDS_DICT, data: FileData, context: string): AnkiConnectNoteAndID {
