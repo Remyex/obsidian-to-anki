@@ -565,7 +565,7 @@ export class SettingsTab extends PluginSettingTab {
 
         const regenerateSetting = new Setting(containerEl)
             .setName("Regenerate Note Type Table")
-            .setDesc("Connect to Anki to regenerate the list of note types and fetch their fields, removing deleted ones.");
+            .setDesc("Connect to Anki to unconditionally refresh all note types and their current fields from Anki.");
 
         regenerateSetting.addButton(button => {
             button.buttonEl.addClass("mod-cta")
@@ -573,26 +573,45 @@ export class SettingsTab extends PluginSettingTab {
                 .setButtonText("Regenerate")
                 .onClick(() => {
                     const action = async () => {
-                        new Notice("Need to connect to Anki to update note types...")
+                        new Notice("Connecting to Anki to regenerate note types and fields...")
                         try {
-                            const names = await AnkiConnect.invoke('modelNames')
-                            plugin.note_types = names as string[]
+                            plugin.note_types = await AnkiConnect.invoke('modelNames') as string[];
+
                             plugin.regenerateSettingsRegexps()
 
-                            plugin.fields_dict = await plugin.loadFieldsDict()
+                            plugin.fields_dict = await plugin.generateFieldsDict()
 
-                            if (Object.keys(plugin.fields_dict).length != plugin.note_types.length) {
-                                new Notice('Need to connect to Anki to generate fields dictionary...')
-                                plugin.fields_dict = await plugin.generateFieldsDict()
-                                new Notice("Fields dictionary successfully generated!")
+                            for (let nt of plugin.note_types) {
+                                const availableFields: string[] = plugin.fields_dict[nt] || []
+
+                                const currentLinkField = plugin.settings.FILE_LINK_FIELDS[nt]
+                                if (!currentLinkField || !availableFields.includes(currentLinkField)) {
+                                    plugin.settings.FILE_LINK_FIELDS[nt] = availableFields[0] || ""
+                                }
+
+                                const currentContextField = plugin.settings.CONTEXT_FIELDS[nt]
+                                if (currentContextField && !availableFields.includes(currentContextField)) {
+                                    plugin.settings.CONTEXT_FIELDS[nt] = availableFields[0] || ""
+                                }
+                            }
+
+                            for (let nt of Object.keys(plugin.settings.FILE_LINK_FIELDS)) {
+                                if (!plugin.note_types.includes(nt)) {
+                                    delete plugin.settings.FILE_LINK_FIELDS[nt]
+                                }
+                            }
+                            for (let nt of Object.keys(plugin.settings.CONTEXT_FIELDS)) {
+                                if (!plugin.note_types.includes(nt)) {
+                                    delete plugin.settings.CONTEXT_FIELDS[nt]
+                                }
                             }
 
                             await plugin.saveAllData()
                             this.setup_display()
-                            new Notice("Note types updated!")
+                            new Notice("Note types and fields successfully synchronized with Anki!")
                         } catch (e) {
-                            console.error(e)
-                            new Notice("Couldn't connect to Anki! Check console for details.")
+                            console.error("Failed to regenerate note types: ", e)
+                            new Notice("Couldn't connect to Anki! Ensure Anki is running with AnkiConnect.")
                         }
                     };
                     action().catch(console.error);
