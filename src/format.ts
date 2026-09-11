@@ -253,6 +253,9 @@ export class FormatConverter {
         note_text = this.decensor(note_text, DISPLAY_CODE_REPLACE, display_code_matches, false)
         note_text = this.decensor(note_text, INLINE_CODE_REPLACE, inline_code_matches, false)
 
+        const strictLineBreaks = Boolean((window as any).app?.vault?.getConfig('strictLineBreaks'))
+        converter.setOption('simpleLineBreaks', !strictLineBreaks)
+
         note_text = converter.makeHtml(note_text)
         note_text = this.decensor(note_text, MATH_REPLACE, math_matches, true).trim()
 
