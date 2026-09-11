@@ -148,7 +148,8 @@ export class FileManager {
 
     async genAllFiles() {
         for (let file of this.files) {
-            const content: string = await this.app.vault.read(file)
+            const rawContent: string = await this.app.vault.read(file)
+            const content: string = rawContent.replace(/\r\n/g, '\n')
             const cache: CachedMetadata = this.app.metadataCache.getCache(file.path) || {} as CachedMetadata
             const file_data = this.dataToFileData(file)
             this.ownFiles.push(
