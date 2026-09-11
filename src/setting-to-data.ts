@@ -28,6 +28,7 @@ export async function settingToData(app: App, settings: PluginSettings, fields_d
     result.EXISTING_IDS = await AnkiConnect.invoke('findNotes', {query: ""}) as number[]
 
     result.multiline_yaml_tags = settings.Defaults["Multiline YAML Tags"] ?? false
+    result.footnotes_field = settings.Syntax["Footnotes Field"]?.trim() ?? ""
 
     result.FROZEN_REGEXP = new RegExp(escapeRegex(settings.Syntax["Frozen Fields Line"]) + String.raw` - (.*?):\n((?:[^\n][\n]?)+)`, "g")
     result.DECK_REGEXP = new RegExp(String.raw`^` + escapeRegex(settings.Syntax["Target Deck Line"]) + String.raw`(?:\n|: )(.*)`, "m")

@@ -6,10 +6,10 @@ import {CachedMetadata} from 'obsidian'
 import * as c from './constants'
 import showdownHighlight from 'showdown-highlight'
 import { obsidianCallouts } from './callouts'
+import { obsidianFootnotes, decensorFootnotes } from './footnotes'
 
 const ANKI_MATH_REGEXP: RegExp = /(\\\[[\s\S]*?\\])|(\\\([\s\S]*?\\\))/g
 const HIGHLIGHT_REGEXP: RegExp = /==(.*?)==/g
-const MATH_REPLACE: string = "OBSTOANKIMATH"
 const INLINE_CODE_REPLACE: string = "OBSTOANKICODEINLINE"
 const DISPLAY_CODE_REPLACE: string = "OBSTOANKICODEDISPLAY"
 const CLOZE_REGEXP: RegExp = /(?<!{){(?:c?(\d+)[:|])?(?!{)((?:[^\n]\n?)+?)(?<!})}(?!})/g
@@ -28,7 +28,7 @@ let converter: Converter = new Converter({
     simpleLineBreaks: true,
     requireSpaceBeforeHeadingText: true,
     splitAdjacentBlockquotes: true,
-    extensions: [showdownHighlight, obsidianCallouts]
+    extensions: [showdownHighlight, obsidianCallouts, obsidianFootnotes]
 })
 
 function escapeHtml(unsafe: string): string {
@@ -45,12 +45,14 @@ export class FormatConverter {
     vault_name: string
     detectedMedia: Set<string>
     ignored_metadata_regexps: string[]
+    footnotes_field: string
 
     constructor(file_cache: CachedMetadata, vault_name: string, file_data?: FileData) {
         this.vault_name = vault_name
         this.file_cache = file_cache
         this.detectedMedia = new Set()
         this.ignored_metadata_regexps = file_data?.ignored_metadata_regexps || []
+        this.footnotes_field = file_data?.footnotes_field?.trim() ?? ""
     }
 
     getUrlFromLink(link: string): string {
@@ -78,7 +80,6 @@ export class FormatConverter {
         ].join("; ");
 
         const onErrorScript = "this.onerror=null; this.parentElement.style.textDecoration=''; this.outerHTML='Obsidian';";
-        // noinspection HtmlDeprecatedAttribute
         const imgTag = '<img src="https://cdn.simpleicons.org/obsidian/7C3AED" alt="Obsidian" style="' + imgStyle + ';" onerror="' + onErrorScript + '">';
 
         const pStyle = [
@@ -119,7 +120,6 @@ export class FormatConverter {
     }
 
     curly_to_cloze(text: string): string {
-        /*Change text in curly brackets to Anki-formatted cloze.*/
         text = text.replace(CLOZE_REGEXP, this.cloze_repl)
         cloze_unset_num = 1
         return text
@@ -158,7 +158,6 @@ export class FormatConverter {
     }
 
     censor(note_text: string, regexp: RegExp, mask: string): [string, string[]] {
-        /*Take note_text and replace every match of regexp with mask, simultaneously adding it to a string array*/
         let matches: string[] = []
         for (let match of note_text.matchAll(regexp)) {
             matches.push(match[0])
@@ -176,10 +175,25 @@ export class FormatConverter {
         return note_text
     }
 
-    /**
-     * Strips user-defined metadata artifacts and patterns from the note text using configured regular expressions.
-     * TODO: Add support for filtering metadata dynamically based on the note type (standard, inline, custom regex, etc.).
-     */
+    private censorMathIndexed(text: string): [string, string[]] {
+        let matches: string[] = [];
+        let index = 0;
+        const censored = text.replace(ANKI_MATH_REGEXP, (match) => {
+            matches.push(match);
+            return `OBSTOANKIMATH${index++}XYZ`;
+        });
+        return [censored, matches];
+    }
+
+    public decensorMathIndexed(text: string, replacements: string[]): string {
+        return text.replace(/OBSTOANKIMATH(\d+)XYZ/g, (_match, idStr: string) => {
+            const id = parseInt(idStr, 10);
+            const replacement = replacements[id];
+            if (replacement === undefined) return _match;
+            return escapeHtml(replacement);
+        });
+    }
+
     private cleanMetadataArtifacts(text: string): string {
         if (!text || !this.ignored_metadata_regexps || this.ignored_metadata_regexps.length === 0) return text;
 
@@ -195,16 +209,11 @@ export class FormatConverter {
         return cleanedText;
     }
 
-    /**
-     * Removes leading blockquote characters ('>') used in Obsidian callouts from the note text.
-     * Also strips Obsidian block IDs (e.g., ^a1b2c3) to prevent them from appearing in Anki cards.
-     */
     private cleanCalloutSyntax(text: string): string {
         if (!text) return text;
 
         const lines = text.split("\n");
         const nonEmptyLines = lines.filter(line => line.trim().length > 0);
-
         const isCalloutBlock = nonEmptyLines.length > 0 && nonEmptyLines.every(line => line.trim().startsWith(">"));
 
         let cleanedText = text;
@@ -212,61 +221,54 @@ export class FormatConverter {
             cleanedText = lines.map(line => line.replace(/^[ \t]*>[ \t]?/, "")).join("\n");
         }
 
-        // Remove Obsidian block identifiers
         cleanedText = cleanedText.replace(/^[ \t]*\^[a-zA-Z0-9]{6,}[ \t]*$/gm, "");
-
         return cleanedText;
     }
 
     format(note_text: string, cloze: boolean, highlights_to_cloze: boolean): string {
-
-        // Strip callout syntax and custom metadata artifacts before any further processing
         note_text = this.cleanCalloutSyntax(note_text);
         note_text = this.cleanMetadataArtifacts(note_text);
+        note_text = this.obsidian_to_anki_math(note_text);
 
-        note_text = this.obsidian_to_anki_math(note_text)
-
-        //Extract the parts that are anki math
-        let math_matches: string[]
-        let inline_code_matches: string[]
-        let display_code_matches: string[]
+        let math_matches: string[];
+        let inline_code_matches: string[];
+        let display_code_matches: string[];
 
         const add_highlight_css: boolean = !!note_text.match(c.OBS_DISPLAY_CODE_REGEXP);
 
-        [note_text, math_matches] = this.censor(note_text, ANKI_MATH_REGEXP, MATH_REPLACE);
+        [note_text, math_matches] = this.censorMathIndexed(note_text);
         [note_text, display_code_matches] = this.censor(note_text, c.OBS_DISPLAY_CODE_REGEXP, DISPLAY_CODE_REPLACE);
         [note_text, inline_code_matches] = this.censor(note_text, c.OBS_CODE_REGEXP, INLINE_CODE_REPLACE);
 
         if (cloze) {
             if (highlights_to_cloze) {
-                note_text = note_text.replace(HIGHLIGHT_REGEXP, "{$1}")
+                note_text = note_text.replace(HIGHLIGHT_REGEXP, "{$1}");
             }
-            note_text = this.curly_to_cloze(note_text)
+            note_text = this.curly_to_cloze(note_text);
         }
 
-        note_text = this.getAndFormatMedias(note_text)
-        note_text = this.formatLinks(note_text)
+        note_text = this.getAndFormatMedias(note_text);
+        note_text = this.formatLinks(note_text);
+        note_text = note_text.replace(HIGHLIGHT_REGEXP, String.raw`<mark>$1</mark>`);
 
-        //Special for formatting highlights now, but want to avoid any == in code
-        note_text = note_text.replace(HIGHLIGHT_REGEXP, String.raw`<mark>$1</mark>`)
+        note_text = this.decensor(note_text, DISPLAY_CODE_REPLACE, display_code_matches, false);
+        note_text = this.decensor(note_text, INLINE_CODE_REPLACE, inline_code_matches, false);
 
-        note_text = this.decensor(note_text, DISPLAY_CODE_REPLACE, display_code_matches, false)
-        note_text = this.decensor(note_text, INLINE_CODE_REPLACE, inline_code_matches, false)
+        const strictLineBreaks = Boolean((window as any).app?.vault?.getConfig('strictLineBreaks'));
+        converter.setOption('simpleLineBreaks', !strictLineBreaks);
 
-        const strictLineBreaks = Boolean((window as any).app?.vault?.getConfig('strictLineBreaks'))
-        converter.setOption('simpleLineBreaks', !strictLineBreaks)
+        note_text = converter.makeHtml(note_text);
 
-        note_text = converter.makeHtml(note_text)
-        note_text = this.decensor(note_text, MATH_REPLACE, math_matches, true).trim()
+        note_text = this.decensorMathIndexed(note_text, math_matches).trim();
+        decensorFootnotes((html) => this.decensorMathIndexed(html, math_matches));
 
-        // Remove unnecessary paragraph tag
         if (note_text.startsWith(PARA_OPEN) && note_text.endsWith(PARA_CLOSE)) {
-            note_text = note_text.slice(PARA_OPEN.length, -1 * PARA_CLOSE.length)
+            note_text = note_text.slice(PARA_OPEN.length, -1 * PARA_CLOSE.length);
         }
         if (add_highlight_css) {
-            note_text = '<link href="' + c.CODE_CSS_URL + '" rel="stylesheet">\n' + note_text
+            note_text = '<link href="' + c.CODE_CSS_URL + '" rel="stylesheet">\n' + note_text;
         }
 
-        return note_text
+        return note_text;
     }
 }

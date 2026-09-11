@@ -7,6 +7,7 @@ import {FormatConverter} from './format'
 import {AnkiConnectNote, AnkiConnectNoteAndID} from './interfaces/note-interface'
 import {FIELDS_DICT, FROZEN_FIELDS_DICT} from './interfaces/field-interface'
 import {FileData} from './interfaces/settings-interface'
+import {resetFootnoteState, consumeFieldFootnotesHtml} from './footnotes'
 
 const TAG_PREFIX: string = "Tags: "
 export const TAG_SEP: string = " "
@@ -32,13 +33,57 @@ function note_has_clozes(note: AnkiConnectNote): boolean {
 }
 
 export function formatFields(fields: Record<string, string>, note_type: string, curly_cloze: boolean, highlights_to_cloze: boolean, formatter: FormatConverter): Record<string, string> {
+
+    resetFootnoteState();
+
+    const targetFootnotesField = (formatter.footnotes_field || "").trim();
+    const hasFootnotesField = targetFootnotesField !== "" && Object.prototype.hasOwnProperty.call(fields, targetFootnotesField);
+
+    let extractedFootnotesHtml = "";
+    let totalFootnotesCount = 0;
+
+    const buildAccordion = (content: string, count: number): string => {
+        const label = count === 1 ? "Footnote" : "Footnotes";
+        return `
+<details class="footnotes-details" data-count="${count}">
+  <summary class="footnotes-summary">
+    <span class="footnotes-summary-text">${label} (${count})</span>
+  </summary>
+  <div class="footnotes-body">
+    <ol class="footnotes-list">
+${content}
+    </ol>
+  </div>
+</details>`.trim();
+    };
+
     for (let key in fields) {
-        fields[key] = formatter.format(
+        let formattedField = formatter.format(
             (fields[key] || "").trim(),
             note_type.includes("Cloze") && curly_cloze, highlights_to_cloze
-        ).trim()
+        ).trim();
+
+        const fieldFootnotes = consumeFieldFootnotesHtml();
+
+        if (fieldFootnotes) {
+            const liCount = (fieldFootnotes.match(/<li id="fn-/g) || []).length;
+
+            if (hasFootnotesField) {
+                totalFootnotesCount += liCount;
+                extractedFootnotesHtml += (extractedFootnotesHtml ? "\n" : "") + fieldFootnotes;
+            } else {
+                formattedField += "\n\n" + buildAccordion(fieldFootnotes, liCount);
+            }
+        }
+
+        fields[key] = formattedField;
     }
-    return fields
+
+    if (hasFootnotesField && extractedFootnotesHtml) {
+        fields[targetFootnotesField] = buildAccordion(extractedFootnotesHtml, totalFootnotesCount);
+    }
+
+    return fields;
 }
 
 export function parseNoteBody(
@@ -198,7 +243,7 @@ export class Note extends AbstractNote {
 export class InlineNote extends AbstractNote {
     static TAG_REGEXP: RegExp = /(?:<!--)?Tags: (.*?)(?:-->)?\s*$/;
     static ID_REGEXP: RegExp = /(?:<!--)?ID: (\d+)/;
-    static TYPE_REGEXP: RegExp = /\[(.*?)\]/;
+    static TYPE_REGEXP: RegExp = /\[(.*?)]/;
 
     getSplitText(): string[] {
         return this.text.split(" ")

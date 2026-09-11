@@ -15,24 +15,25 @@ export interface PluginSettings {
         "Target Deck Line": string,
         "File Tags Line": string,
         "Delete Note Line": string,
-        "Frozen Fields Line": string
+        "Frozen Fields Line": string,
+        "Footnotes Field"?: string
     },
-    IGNORED_METADATA_REGEXPS: string[]
+    IGNORED_METADATA_REGEXPS: string[],
     Defaults: {
         "Scan Directory": string,
         "Tag": string,
         "Deck": string,
-        "Scheduling Interval": number
+        "Scheduling Interval": number,
         "Add File Link": boolean,
         "Add Context": boolean,
         "CurlyCloze": boolean,
         "CurlyCloze - Highlights to Clozes": boolean,
         "ID Comments": boolean,
-        "Add Obsidian Tags": boolean
+        "Add Obsidian Tags": boolean,
         "Multiline YAML Tags": boolean;
     },
     IGNORED_FILE_GLOBS: string[],
-    IGNORED_FOLDERS: string[],
+    IGNORED_FOLDERS: string[]
 }
 
 export interface FileData {
@@ -56,6 +57,7 @@ export interface FileData {
     add_obs_tags: boolean
     ignored_metadata_regexps: string[]
     multiline_yaml_tags: boolean;
+    footnotes_field?: string;
 }
 
 export interface ParsedSettings extends FileData {

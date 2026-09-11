@@ -455,15 +455,17 @@ export class SettingsTab extends PluginSettingTab {
                         })
                     })
             } else {
-                new Setting(containerEl)
-                    .setName(key)
-                    .addText(text => {
-                        text.setValue(plugin.settings["Syntax"][key])
-                        text.onChange(value => {
-                            plugin.settings["Syntax"][key] = value
-                            plugin.saveAllData().catch(console.error)
-                        })
+                const setting = new Setting(containerEl).setName(key);
+                if (key === "Footnotes Field") {
+                    setting.setDesc("Anki field for centralized footnotes. Leave empty to keep footnotes in their respective fields.");
+                }
+                setting.addText(text => {
+                    text.setValue(plugin.settings["Syntax"][key] || "")
+                    text.onChange(value => {
+                        plugin.settings["Syntax"][key] = value
+                        plugin.saveAllData().catch(console.error)
                     })
+                })
             }
         }
     }

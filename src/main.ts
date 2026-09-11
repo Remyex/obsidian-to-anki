@@ -31,7 +31,8 @@ export default class MyPlugin extends Plugin {
                 "Target Deck Line": "TARGET DECK",
                 "File Tags Line": "FILE TAGS",
                 "Delete Note Line": "DELETE",
-                "Frozen Fields Line": "FROZEN"
+                "Frozen Fields Line": "FROZEN",
+                "Footnotes Field": "Footnotes",
             },
             Defaults: {
                 "Scan Directory": "",
@@ -106,6 +107,9 @@ export default class MyPlugin extends Plugin {
             new Notice("Default settings successfully generated!")
             return default_sets
         } else {
+            if (current_data.settings?.Syntax && current_data.settings.Syntax["Footnotes Field"] === undefined) {
+                current_data.settings.Syntax["Footnotes Field"] = "Footnotes";
+            }
             return current_data.settings
         }
     }
