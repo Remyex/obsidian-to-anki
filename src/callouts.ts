@@ -5,18 +5,23 @@ function generateCalloutHTML(type: string, fold: string, title: string, content:
     const displayTitle = title.trim() || cleanType.charAt(0).toUpperCase() + cleanType.slice(1);
     const trimmedContent = content.trim();
 
+    const chevronSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon lucide-chevron-down"><path d="m6 9 6 6 6-6"></path></svg>`;
+
     if (fold === '+' || fold === '-') {
-        const openAttr = fold === '+' ? 'open' : '';
-        return `<details data-callout="${cleanType}" class="callout" ${openAttr}>
-    <summary class="callout-title">
+        const isCollapsed = fold === '-' ? 'is-collapsed' : '';
+        const displayStyle = fold === '-' ? 'style="display: none;"' : '';
+
+        return `<div data-callout="${cleanType}" data-callout-fold="${fold}" class="callout is-collapsible ${isCollapsed}">
+    <div class="callout-title" dir="auto">
         <div class="callout-icon"></div>
         <div class="callout-title-inner">${displayTitle}</div>
-    </summary>
-    <div class="callout-content">${trimmedContent}</div>
-</details>`;
+        <div class="callout-fold ${isCollapsed}">${chevronSVG}</div>
+    </div>
+    <div class="callout-content" ${displayStyle}>${trimmedContent}</div>
+</div>`;
     } else {
         return `<div data-callout="${cleanType}" class="callout">
-    <div class="callout-title">
+    <div class="callout-title" dir="auto">
         <div class="callout-icon"></div>
         <div class="callout-title-inner">${displayTitle}</div>
     </div>
