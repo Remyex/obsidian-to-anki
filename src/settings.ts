@@ -1,6 +1,6 @@
 // noinspection JSIgnoredPromiseFromCall
 
-import {PluginSettingTab, Setting, Notice, TFolder} from 'obsidian'
+import {PluginSettingTab, Setting, Notice, TFolder, MarkdownRenderer} from 'obsidian'
 import * as AnkiConnect from './anki'
 
 const defaultDescs = {
@@ -635,6 +635,81 @@ export class SettingsTab extends PluginSettingTab {
             },
             "File Hash Cache cleared successfully!"
         );
+
+        const calloutSetting = new Setting(containerEl)
+            .setName("Generate Callout CSS for Anki")
+            .setDesc("Automatically scans your vault for used callouts, extracts their exact colors and icons, and copies the ready CSS to your clipboard.");
+
+        calloutSetting.addButton(button => {
+            button.buttonEl.addClass("mod-cta");
+            return button
+                .setButtonText("Generate CSS")
+                .onClick(() => {
+                    const action = async () => {
+                        new Notice("Scanning vault for callouts (this might take a few seconds)...");
+                        const app = plugin.app;
+
+                        const files = app.vault.getMarkdownFiles();
+                        const callouts = new Set(["info", "tip", "warning", "error", "example", "important", "abstract", "success", "question", "quote", "bug", "faq", "todo", "done", "caution", "danger", "fail", "missing", "cite"]);
+
+                        for (let file of files) {
+                            const content = await app.vault.cachedRead(file);
+                            const matches = content.matchAll(/>\s*\[!([a-zA-Z0-9-]+)]/g);
+                            for (let match of matches) {
+                                if (match[1]) callouts.add(match[1].toLowerCase());
+                            }
+                        }
+
+                        new Notice(`Found ${callouts.size} callouts. Generating CSS...`);
+
+                        let finalCSS = "/* --- CALLOUTS UPDATED ON: " + new Date().toISOString().split('T')[0] + " --- */\n";
+
+                        const dummyContainer = document.createElement("div");
+                        document.body.appendChild(dummyContainer);
+                        dummyContainer.style.display = "none";
+
+                        for (let id of callouts) {
+                            const tempEl = document.createElement("div");
+                            dummyContainer.appendChild(tempEl);
+
+                            await MarkdownRenderer.render(app, `> [!${id}]`, tempEl, "", plugin);
+
+                            const calloutDiv = tempEl.querySelector(".callout");
+                            if (!calloutDiv) continue;
+
+                            const computedStyle = getComputedStyle(calloutDiv);
+                            const color = computedStyle.getPropertyValue("--callout-color").trim();
+                            const svgEl = calloutDiv.querySelector(".callout-icon svg");
+
+                            if (svgEl) {
+                                const svgString = svgEl.outerHTML
+                                    .replace(/"/g, "'")
+                                    .replace(/</g, "%3C")
+                                    .replace(/>/g, "%3E")
+                                    .replace(/&/g, "%26")
+                                    .replace(/#/g, "%23");
+                                const dataUri = `data:image/svg+xml;utf8,${svgString}`;
+
+                                finalCSS += `\n/* Callout: ${id} */\n`;
+                                if (color) {
+                                    finalCSS += `.callout[data-callout="${id}"] { --callout-color: ${color}; }\n`;
+                                }
+                                finalCSS += `.callout[data-callout="${id}"] .callout-icon {\n  -webkit-mask-image: url("${dataUri}");\n}\n`;
+                            }
+                        }
+
+                        document.body.removeChild(dummyContainer);
+
+                        await navigator.clipboard.writeText(finalCSS);
+                        new Notice(`Success! Copied CSS for ${callouts.size} callouts to clipboard.`);
+                    };
+
+                    action().catch(err => {
+                        console.error(err);
+                        new Notice("An error occurred while generating CSS. Check the console (Ctrl+Shift+I).");
+                    });
+                });
+        });
     }
 
     setup_ignore_files() {
