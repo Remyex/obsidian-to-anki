@@ -50,9 +50,11 @@ export function formatFields(fields: Record<string, string>, note_type: string, 
     <span class="footnotes-summary-text">${label} (${count})</span>
   </summary>
   <div class="footnotes-body">
-    <ol class="footnotes-list">
+    <section class="footnotes">
+      <ol class="footnotes-list">
 ${content}
-    </ol>
+      </ol>
+    </section>
   </div>
 </details>`.trim();
     };

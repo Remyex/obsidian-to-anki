@@ -188,8 +188,6 @@ export const obsidianFootnotes: ShowdownExtension[] = [
                 formattedContent = formattedContent
                     .replace(/<br\s*\/?>\s*(<anki-mathjax[^>]*block="true"[^>]*>)/gi, '$1')
                     .replace(/(<\/anki-mathjax>)\s*<br\s*\/?>/gi, '$1');
-                formattedContent = formattedContent.replace(/<li>\s*<p>([\s\S]*?)<\/p>\s*<\/li>/gi, '<li>$1</li>');
-                formattedContent = formattedContent.replace(/^<p>([\s\S]*?)<\/p>/i, '$1');
 
                 const backrefScript = `
                     var el = document.getElementById('fnref-${num}');
@@ -200,10 +198,11 @@ export const obsidianFootnotes: ShowdownExtension[] = [
                     }
                 `.replace(/\s+/g, ' ').trim();
 
-                const backref = `<a href="javascript:void(0);" onclick="${backrefScript}" class="footnote-backref" role="doc-backlink" title="Jump back to text" aria-label="Jump back to text">↩</a>`;
+                const backref = `<a href="javascript:void(0);" onclick="${backrefScript}" class="footnote-backref footnote-link" role="doc-backlink" title="Jump back to text" aria-label="Jump back to text">↩︎</a>`;
+
                 const finalContent = injectBackref(formattedContent, backref);
 
-                listItems.push(`<li id="fn-${num}" class="footnote-item" data-footnote-num="${num}">${finalContent}</li>`);
+                listItems.push(`<li id="fn-${num}" data-footnote-id="fn-${num}" class="footnote-item" data-footnote-num="${num}" dir="auto">${finalContent}</li>`);
             });
 
             currentFieldFootnotesHtml = listItems.join('\n');
