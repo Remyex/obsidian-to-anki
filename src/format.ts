@@ -80,7 +80,7 @@ export class FormatConverter {
         ].join("; ");
 
         const onErrorScript = "this.onerror=null; this.parentElement.style.textDecoration=''; this.outerHTML='Obsidian';";
-        const imgTag = '<img src="https://cdn.simpleicons.org/obsidian/7C3AED" alt="Obsidian" style="' + imgStyle + ';" onerror="' + onErrorScript + '">';
+        const imgTag = '<img src="_obsidian.svg" alt="" style="' + imgStyle + ';" onerror="' + onErrorScript + '">';
 
         const pStyle = [
             "text-align: right !important",
